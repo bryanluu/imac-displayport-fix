@@ -1,0 +1,4 @@
+# Diagnostic output: contains network addresses and hardware serials
+/logs/
+/FINDINGS.md
+/build/

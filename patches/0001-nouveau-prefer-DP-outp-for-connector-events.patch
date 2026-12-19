@@ -1,0 +1,36 @@
+--- a/drivers/gpu/drm/nouveau/nvkm/engine/disp/uconn.c
++++ b/drivers/gpu/drm/nouveau/nvkm/engine/disp/uconn.c
+@@ -97,7 +97,7 @@ nvkm_uconn_uevent(struct nvkm_object *ob
+ 	struct nvkm_conn *conn = nvkm_uconn(object);
+ 	struct nvkm_disp *disp = conn->disp;
+ 	struct nvkm_device *device = disp->engine.subdev.device;
+-	struct nvkm_outp *outp;
++	struct nvkm_outp *outp = NULL, *outt;
+ 	union nvif_conn_event_args *args = argv;
+ 	u64 bits = 0;
+ 
+@@ -110,12 +110,21 @@ nvkm_uconn_uevent(struct nvkm_object *ob
+ 	if (argc != sizeof(args->v0) || args->v0.version != 0)
+ 		return -ENOSYS;
+ 
+-	list_for_each_entry(outp, &conn->disp->outps, head) {
+-		if (outp->info.connector == conn->index)
++	/* DP and TMDS output paths can share a connector, in either order.
++	 * Prefer DP, as it's the only one that can provide DP IRQs.
++	 */
++	list_for_each_entry(outt, &conn->disp->outps, head) {
++		if (outt->info.connector != conn->index)
++			continue;
++
++		if (!outp || outt->info.type == DCB_OUTPUT_DP)
++			outp = outt;
++
++		if (outp->info.type == DCB_OUTPUT_DP)
+ 			break;
+ 	}
+ 
+-	if (&outp->head == &conn->disp->outps)
++	if (!outp)
+ 		return -EINVAL;
+ 
+ 	if (disp->rm.client.gsp) {
