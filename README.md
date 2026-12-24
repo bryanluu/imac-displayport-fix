@@ -13,13 +13,23 @@ This repo has a small nouveau patch that brings `DP-1` back.
 | `DP-1` appears with the patch | Yes, tested on one iMac9,1 |
 | Built-in display still works | Yes |
 | Output can be switched on (1080p) | Yes, when forced, with no kernel errors |
-| Picture on an external display | **Not yet** |
+| Picture on an external display | **Yes**, on a TV through a passive HDMI adapter |
+| Stable at 1280x720, 60 Hz | Yes |
+| Stable at 1920x1080, 60 Hz | No, the picture flickers |
+| Sound over HDMI | No, see below |
 
-The only adapter tried so far is an old, unbranded Mini DisplayPort to HDMI one. The iMac sees the
-adapter, but no hotplug signal arrives from the TV, and the TV stayed blank when the output was
-forced on. The adapter is the main suspect. A new one is on order.
+The adapter that works is a UGREEN Mini DisplayPort to HDMI one, model MD112. It's passive: the TV's
+EDID is read over plain I2C, nothing answers on the AUX channel, and nouveau drives the port's TMDS
+output. An older, unbranded adapter never passed on the TV's hotplug signal, and gave no picture.
 
-Tested with Linux Mint 22.3 and Ubuntu kernel 7.0.0-44-generic.
+1080p sends data twice as fast as 720p (148.5 against 74.25 MHz). Whether the GPU, the adapter or the
+cable is the limit is untested, as is 1080p at 30 Hz.
+
+The iMac has no HDMI sound device: when all four codec addresses are asked directly, only its Realtek
+chip answers.
+
+Tested with Linux Mint 22.3 and Ubuntu kernels 7.0.0-44-generic and
+7.0.0-56-generic.
 
 ## Cause
 
@@ -40,6 +50,10 @@ DisplayPort on one connector may be affected too, but that is untested.
 
 [`patches/0001-nouveau-prefer-DP-outp-for-connector-events.patch`](patches/0001-nouveau-prefer-DP-outp-for-connector-events.patch)
 makes `nvkm_uconn_uevent()` prefer the DisplayPort output when several share a connector.
+
+This only decides which output provides the connector's events. Both stay available for the picture, so
+passive adapters work. From reading the source, an active adapter may not: nouveau checks TMDS first,
+and stops there once it sees a hotplug signal. That is untested.
 
 It has not been submitted upstream or reviewed by the nouveau developers.
 
@@ -77,10 +91,37 @@ sudo depmod -a
 sudo reboot
 ```
 
+## Rebuild for new kernels
+
+A kernel update brings back the unpatched driver. `dkms/` rebuilds the patched one for each new
+**7.0.0** kernel. Other series are skipped, as the driver's source has to match, and use the stock driver.
+
+```
+dkms/make-source.sh     # makes the package in build/dkms, with podman
+dkms/test.sh good       # installs a kernel in a container, and checks the driver is built
+dkms/test.sh broken     # checks that a failed build doesn't break the kernel update
+```
+
+Copy `dkms/install.sh`, `dkms/kernel-hook` and the package to the iMac, then:
+
+```
+sudo ./install.sh nouveau-imac91-7.0.0.56.56.tar.gz
+```
+
+To undo:
+
+```
+sudo ./install.sh --undo
+```
+
+It uses its own kernel hook, not DKMS's `AUTOINSTALL`. With that, a failed build made the whole kernel
+update fail in our test.
+
 ## Tools
 
-Both are specific to this iMac.
+All are specific to this iMac.
 
+- `tools/probe.py`: shows what is on the port: pins, connector state, EDID and AUX. Only reads, needs root.
 - `tools/pins.py`: reads the port's detect pins straight from the GPU. Read-only, needs root.
 - `tools/tv-test.sh`: forces `DP-1` on for 90 seconds, then restores the display.
 
