@@ -1,0 +1,19 @@
+#!/bin/sh
+# Build the patched nouveau (external display) for a newly installed kernel. Goes in both
+# /etc/kernel/postinst.d and /etc/kernel/header_postinst.d, as either package can come last.
+# Always succeeds: without the patched driver, the kernel uses its own and only the TV is lost.
+rel=$1
+[ -n "$rel" ] && command -v dkms >/dev/null || exit 0
+[ -e "/lib/modules/$rel/build/Makefile" ] || exit 0
+conf=$(ls -d /usr/src/nouveau-imac91-*/dkms.conf 2>/dev/null | sort -V | tail -1)
+[ -n "$conf" ] || exit 0
+ver=$(sed -n 's/^PACKAGE_VERSION="\(.*\)"/\1/p' "$conf")
+only=$(sed -n 's/^BUILD_EXCLUSIVE_KERNEL="\(.*\)"/\1/p' "$conf")
+if ! echo "$rel" | grep -Eq "$only"; then
+  echo "nouveau-imac91: not made for kernel $rel, so the TV won't work with it"; exit 0
+fi
+dkms status "nouveau-imac91/$ver" -k "$rel" 2>/dev/null | grep installed >/dev/null && exit 0
+echo "nouveau-imac91: building the patched graphics driver for $rel"
+dkms install "nouveau-imac91/$ver" -k "$rel" ||
+  echo "nouveau-imac91: build FAILED, so $rel uses the stock driver and the TV won't work"
+exit 0
