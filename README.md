@@ -127,3 +127,8 @@ All are specific to this iMac.
 
 Connect and disconnect adapters with the iMac shut down. Ours cut out once while an adapter was
 being plugged in.
+
+## Licence
+
+[MIT](LICENSE). The patch changes `uconn.c` in the Linux kernel, which is also under the MIT licence,
+copyright 2021 Red Hat Inc.
