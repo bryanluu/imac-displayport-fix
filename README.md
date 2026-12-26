@@ -14,7 +14,7 @@ This repo has a small nouveau patch that brings `DP-1` back.
 | Built-in display still works | Yes |
 | Output can be switched on (1080p) | Yes, when forced, with no kernel errors |
 | Picture on an external display | **Yes**, on a TV through a passive HDMI adapter |
-| Stable at 1280x720, 60 Hz | Yes |
+| Stable at 1280x720, 60 Hz | Mostly, with a brief glitch now and then |
 | Stable at 1920x1080, 60 Hz | No, the picture flickers |
 | Sound over HDMI | No, see below |
 
@@ -127,6 +127,26 @@ All are specific to this iMac.
 
 Connect and disconnect adapters with the iMac shut down. Ours cut out once while an adapter was
 being plugged in.
+
+## Turn the display on and off with the TV
+
+A TV can look connected over HDMI even when it's off, so the desktop stays extended onto it. For a Samsung
+smart TV on the same network, `tv/tv-display.py` asks the TV itself, and turns the display on and off with it.
+It also keeps the display at 1280x720. Tested with one TV, a QA55Q60B from 2022.
+
+```
+tv/install.sh AA:BB:CC:DD:EE:FF    # the TV's Wi-Fi address
+```
+
+It starts at login, and needs `xrandr`, `wmctrl` and Python 3. To see what it's doing:
+
+```
+journalctl --user -t tv-display
+```
+
+- It can't tell which input the TV is on, so the display is on whenever the TV is.
+- Xfce's pop-up for new displays can save 1080p again, so the installer turns that off.
+- To undo: `tv/install.sh --undo`
 
 ## Licence
 
