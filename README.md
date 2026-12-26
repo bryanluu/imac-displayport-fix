@@ -14,7 +14,7 @@ This repo has a small nouveau patch that brings `DP-1` back.
 | Built-in display still works | Yes |
 | Output can be switched on (1080p) | Yes, when forced, with no kernel errors |
 | Picture on an external display | **Yes**, on a TV through a passive HDMI adapter |
-| Stable at 1280x720, 60 Hz | Mostly, with a brief glitch now and then |
+| Stable at 1280x720, 60 Hz | Yes, with Xfce's desktop effects off ([why](#desktop-effects-make-the-picture-glitch)) |
 | Stable at 1920x1080, 60 Hz | No, the picture flickers |
 | Sound over HDMI | No, see below |
 
@@ -128,11 +128,30 @@ All are specific to this iMac.
 Connect and disconnect adapters with the iMac shut down. Ours cut out once while an adapter was
 being plugged in.
 
+## Desktop effects make the picture glitch
+
+With Xfce's desktop effects (compositing) on, part of the TV's picture lost a colour for about a frame, up to twice a
+second while a heavy web page loaded. The iMac's own screen was fine.
+
+| Loading the same page, 20 seconds each | Glitches seen on video |
+|---|---|
+| Effects on | about 25, then 6 |
+| Effects off | 0, then 0 |
+
+The camera wasn't on the TV for all of each part. A slower 720p mode didn't help, and neither the processor's sleep
+and speed changes nor Brave's graphics acceleration was the cause. It may be how nouveau switches between finished
+pictures, but that isn't proven. To turn the effects off by hand:
+
+```bash
+xfconf-query -c xfwm4 -p /general/use_compositing -s false
+```
+
 ## Turn the display on and off with the TV
 
 A TV can look connected over HDMI even when it's off, so the desktop stays extended onto it. For a Samsung
 smart TV on the same network, `tv/tv-display.py` asks the TV itself, and turns the display on and off with it.
-It also keeps the display at 1280x720. Tested with one TV, a QA55Q60B from 2022.
+It also keeps the display at 1280x720, and turns the desktop effects off while the display is on. Tested with one
+TV, a QA55Q60B from 2022.
 
 ```
 tv/install.sh AA:BB:CC:DD:EE:FF    # the TV's Wi-Fi address

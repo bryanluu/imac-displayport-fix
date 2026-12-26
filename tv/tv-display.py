@@ -6,13 +6,17 @@ It only acts when the TV's state changes, so a display you switch by hand stays 
 While the TV is on, it also keeps the display at 1280x720, as 1080p flickers. It never changes the saved
 display settings.
 
+While the display is on, Xfce's desktop effects (compositing) are off, as they make the TV's picture glitch.
+
 Usage: tv-display.py [--mac ADDRESS] [--fake FILE]
   --mac ADDRESS: the TV's Wi-Fi address. Otherwise it's read from ~/.config/tv-display
   --fake FILE: for testing, read the TV's state (on, off or unknown) from FILE
 """
-import argparse, fcntl, http.client, json, os, re, socket, subprocess, sys, threading, time, urllib.request
+import argparse, atexit, fcntl, http.client, json, os, re, signal, socket, subprocess, sys, threading, time, urllib.request
 
 OUTPUT, MAIN, MODE, RATE = "DP-1", "LVDS-1", "1280x720", "60"
+EFFECTS = ("xfconf-query", "-c", "xfwm4", "-p", "/general/use_compositing")
+EFFECTS_NOTE = os.path.expanduser("~/.cache/tv-display-effects")  # there if this turned the effects off
 OFF_AFTER = 30     # seconds the TV has to be off for
 CHECK_EVERY = 5
 SEARCH_EVERY = 60  # look for the TV on the whole network this often, or when HDMI changes
@@ -34,6 +38,7 @@ def run(*cmd, timeout=20):
 def watch_hdmi():
     p = subprocess.Popen(["udevadm", "monitor", "--kernel", "--subsystem-match=drm"],
                          stdout=subprocess.PIPE, text=True)
+    atexit.register(p.terminate)
     for line in p.stdout:
         if " change " in line:
             say("HDMI signal changed")
@@ -113,6 +118,23 @@ def switch(on):
         rescue_windows()
 
 
+def set_effects(display_on):
+    """Turn the effects off with the display on, and back on after, but only if they were on before"""
+    if display_on:
+        if run(*EFFECTS).stdout.strip() != "true":
+            return
+        os.makedirs(os.path.dirname(EFFECTS_NOTE), exist_ok=True)
+        open(EFFECTS_NOTE, "w").close()
+    elif not os.path.exists(EFFECTS_NOTE):
+        return
+    r = run(*EFFECTS, "-s", "false" if display_on else "true")
+    if r.returncode:
+        return say(f"couldn't change the desktop effects: {r.stderr.strip()}")
+    if not display_on:
+        os.remove(EFFECTS_NOTE)
+    say(f"desktop effects turned {'off' if display_on else 'back on'}")
+
+
 def rescue_windows():
     """The window manager leaves windows from the TV at the screen's edge, so bring them fully into view"""
     m = re.search(rf"^{MAIN} connected.*? (\d+)x(\d+)\+0\+0", run("xrandr", "--current").stdout, re.M)
@@ -145,7 +167,7 @@ def main():
     tv = TV(a.mac)
     threading.Thread(target=watch_hdmi, daemon=True).start()
     say("started")
-    acted = last = off_since = None
+    acted = last = off_since = display = None
     no_desktop = 0
     while True:
         no_desktop = no_desktop + 1 if run("xrandr", "--current").returncode else 0
@@ -172,10 +194,15 @@ def main():
                 acted = "off"
         else:
             off_since = None  # can't tell, so leave the display alone
+        now = display_is_on()
+        if now is not None and now != display:
+            set_effects(now)
+            display = now
         time.sleep(CHECK_EVERY)
 
 
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))  # so that udevadm is stopped too
     try:
         main()
     except KeyboardInterrupt:
