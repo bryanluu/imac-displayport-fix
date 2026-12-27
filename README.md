@@ -15,15 +15,17 @@ This repo has a small nouveau patch that brings `DP-1` back.
 | Output can be switched on (1080p) | Yes, when forced, with no kernel errors |
 | Picture on an external display | **Yes**, on a TV through a passive HDMI adapter |
 | Stable at 1280x720, 60 Hz | Yes, with Xfce's desktop effects off ([why](#desktop-effects-make-the-picture-glitch)) |
-| Stable at 1920x1080, 60 Hz | No, the picture flickers |
+| Stable at 1920x1080, 60 Hz | No, the picture flickers, even with the effects off |
+| Stable at 1920x1080, 30 Hz | Probably: no glitches in 20 seconds, but not tested with the iMac busy |
 | Sound over HDMI | No, see below |
 
 The adapter that works is a UGREEN Mini DisplayPort to HDMI one, model MD112. It's passive: the TV's
 EDID is read over plain I2C, nothing answers on the AUX channel, and nouveau drives the port's TMDS
 output. An older, unbranded adapter never passed on the TV's hotplug signal, and gave no picture.
 
-1080p sends data twice as fast as 720p (148.5 against 74.25 MHz). Whether the GPU, the adapter or the
-cable is the limit is untested, as is 1080p at 30 Hz.
+At 60 Hz, 1080p sends data twice as fast as 720p (148.5 against 74.25 MHz). In 20 seconds it glitched about
+10 times with Xfce's desktop effects off, and 45 with them on (and a page loading). Whether the GPU, the
+adapter or the cable is the limit is untested. At 30 Hz it's no faster than 720p, but movement is choppier.
 
 The iMac has no HDMI sound device: when all four codec addresses are asked directly, only its Realtek
 chip answers.
