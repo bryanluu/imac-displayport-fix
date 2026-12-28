@@ -6,8 +6,6 @@ It only acts when the TV's state changes, so a display you switch by hand stays 
 While the display is on, it also keeps it at 1280x720, as 1080p flickers. It never changes the saved
 display settings.
 
-While the display is on, Xfce's desktop effects (compositing) are off, as they make the TV's picture glitch.
-
 Usage: tv-display.py [--mac ADDRESS] [--fake FILE]
   --mac ADDRESS: the TV's Wi-Fi address. Otherwise it's read from ~/.config/tv-display
   --fake FILE: for testing, read the TV's state (on, off or unknown) from FILE
@@ -15,8 +13,6 @@ Usage: tv-display.py [--mac ADDRESS] [--fake FILE]
 import argparse, atexit, fcntl, http.client, json, os, re, signal, socket, subprocess, sys, threading, time, urllib.request
 
 OUTPUT, MAIN, MODE, RATE = "DP-1", "LVDS-1", "1280x720", "60"
-EFFECTS = ("xfconf-query", "-c", "xfwm4", "-p", "/general/use_compositing")
-EFFECTS_NOTE = os.path.expanduser("~/.cache/tv-display-effects")  # there if this turned the effects off
 OFF_AFTER = 30     # seconds the TV has to be off for
 CHECK_EVERY = 5
 SEARCH_EVERY = 60  # look for the TV on the whole network this often, or when HDMI changes
@@ -118,27 +114,6 @@ def switch(on):
         rescue_windows()
 
 
-def set_effects(display_on):
-    """Turn the effects off with the display on, and back on after, but only if they were on before"""
-    if display_on:
-        if run(*EFFECTS).stdout.strip() != "true":
-            return
-        os.makedirs(os.path.dirname(EFFECTS_NOTE), exist_ok=True)
-        open(EFFECTS_NOTE, "w").close()
-    elif not os.path.exists(EFFECTS_NOTE):
-        return
-    r = run(*EFFECTS, "-s", "false" if display_on else "true")
-    if r.returncode:
-        return say(f"couldn't change the desktop effects: {r.stderr.strip()}")
-    if not display_on:
-        os.remove(EFFECTS_NOTE)
-    say(f"desktop effects turned {'off' if display_on else 'back on'}")
-
-
-def screensaver_on():
-    return "is active" in run("xfce4-screensaver-command", "--query").stdout
-
-
 def rescue_windows():
     """The window manager leaves windows from the TV at the screen's edge, so bring them fully into view"""
     m = re.search(rf"^{MAIN} connected.*? (\d+)x(\d+)\+0\+0", run("xrandr", "--current").stdout, re.M)
@@ -154,22 +129,11 @@ def rescue_windows():
             say("moved a window back onto the main screen")
 
 
-def look_after_display():
-    """Keep the effects and the mode right. Xfce turns the display on by itself, at 1080p, as soon as the TV appears.
-    This runs beside the checks on the TV, as those can take many seconds just then."""
-    before = None
+def look_after_mode():
+    """Xfce turns the display on by itself, at 1080p, as soon as the TV appears. This runs beside the checks on the TV,
+    as those can take many seconds just then."""
     while True:
-        now = display_is_on()
-        if now is not None and now != before:
-            # Turning the effects on under the screensaver hides the lock screen, so the desktop looks frozen
-            if now or not screensaver_on():
-                set_effects(now)
-                if not now and screensaver_on():
-                    set_effects(True)  # the screen was locked at that very moment, so undo it and try again later
-                else:
-                    before = now
-        if now:
-            fix_mode()
+        fix_mode()
         time.sleep(1)
 
 
@@ -190,7 +154,7 @@ def main():
     tv = TV(a.mac)
     say("started")
     threading.Thread(target=watch_hdmi, daemon=True).start()
-    threading.Thread(target=look_after_display, daemon=True).start()
+    threading.Thread(target=look_after_mode, daemon=True).start()
     acted = last = off_since = None
     no_desktop = 0
     while True:

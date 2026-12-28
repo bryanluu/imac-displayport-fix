@@ -152,7 +152,7 @@ xfconf-query -c xfwm4 -p /general/use_compositing -s false
 
 A TV can look connected over HDMI even when it's off, so the desktop stays extended onto it. For a Samsung
 smart TV on the same network, `tv/tv-display.py` asks the TV itself, and turns the display on and off with it.
-It also keeps the display at 1280x720, and turns the desktop effects off while the display is on. Tested with one
+It also keeps the display at 1280x720, which Xfce doesn't do by itself. Tested with one
 TV, a QA55Q60B from 2022.
 
 ```
@@ -167,6 +167,8 @@ journalctl --user -t tv-display
 
 - It can't tell which input the TV is on, so the display is on whenever the TV is.
 - Xfce's pop-up for new displays can save 1080p again, so the installer turns that off.
+- It turns the desktop effects off for good, as [they make the picture glitch](#desktop-effects-make-the-picture-glitch).
+  Turning them back on whenever the TV was off wasn't worth it: under the screensaver, it hid the lock screen.
 - To undo: `tv/install.sh --undo`
 
 ## Licence
