@@ -203,7 +203,10 @@ def main():
             # Turning the effects on under the screensaver hides the lock screen, so the desktop looks frozen
             if now or not screensaver_on():
                 set_effects(now)
-                display = now
+                if not now and screensaver_on():
+                    set_effects(True)  # the screen was locked at that very moment, so undo it and try again later
+                else:
+                    display = now
         time.sleep(CHECK_EVERY)
 
 
