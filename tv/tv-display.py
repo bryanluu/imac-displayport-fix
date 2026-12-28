@@ -135,6 +135,10 @@ def set_effects(display_on):
     say(f"desktop effects turned {'off' if display_on else 'back on'}")
 
 
+def screensaver_on():
+    return "is active" in run("xfce4-screensaver-command", "--query").stdout
+
+
 def rescue_windows():
     """The window manager leaves windows from the TV at the screen's edge, so bring them fully into view"""
     m = re.search(rf"^{MAIN} connected.*? (\d+)x(\d+)\+0\+0", run("xrandr", "--current").stdout, re.M)
@@ -196,8 +200,10 @@ def main():
             off_since = None  # can't tell, so leave the display alone
         now = display_is_on()
         if now is not None and now != display:
-            set_effects(now)
-            display = now
+            # Turning the effects on under the screensaver hides the lock screen, so the desktop looks frozen
+            if now or not screensaver_on():
+                set_effects(now)
+                display = now
         time.sleep(CHECK_EVERY)
 
 
