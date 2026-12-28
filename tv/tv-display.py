@@ -3,7 +3,7 @@
 
 The TV looks connected over HDMI even when it's off, so this asks the TV itself, over the home network.
 It only acts when the TV's state changes, so a display you switch by hand stays that way until then.
-While the TV is on, it also keeps the display at 1280x720, as 1080p flickers. It never changes the saved
+While the display is on, it also keeps it at 1280x720, as 1080p flickers. It never changes the saved
 display settings.
 
 While the display is on, Xfce's desktop effects (compositing) are off, as they make the TV's picture glitch.
@@ -154,6 +154,25 @@ def rescue_windows():
             say("moved a window back onto the main screen")
 
 
+def look_after_display():
+    """Keep the effects and the mode right. Xfce turns the display on by itself, at 1080p, as soon as the TV appears.
+    This runs beside the checks on the TV, as those can take many seconds just then."""
+    before = None
+    while True:
+        now = display_is_on()
+        if now is not None and now != before:
+            # Turning the effects on under the screensaver hides the lock screen, so the desktop looks frozen
+            if now or not screensaver_on():
+                set_effects(now)
+                if not now and screensaver_on():
+                    set_effects(True)  # the screen was locked at that very moment, so undo it and try again later
+                else:
+                    before = now
+        if now:
+            fix_mode()
+        time.sleep(1)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--mac")
@@ -169,9 +188,10 @@ def main():
         with open(os.path.expanduser("~/.config/tv-display")) as f:
             a.mac = f.read().strip()
     tv = TV(a.mac)
-    threading.Thread(target=watch_hdmi, daemon=True).start()
     say("started")
-    acted = last = off_since = display = None
+    threading.Thread(target=watch_hdmi, daemon=True).start()
+    threading.Thread(target=look_after_display, daemon=True).start()
+    acted = last = off_since = None
     no_desktop = 0
     while True:
         no_desktop = no_desktop + 1 if run("xrandr", "--current").returncode else 0
@@ -190,7 +210,6 @@ def main():
             if acted != "on":
                 switch(True)
                 acted = "on"
-            fix_mode()
         elif state == "off":
             off_since = off_since or time.monotonic()
             if acted != "off" and time.monotonic() - off_since >= OFF_AFTER:
@@ -198,15 +217,6 @@ def main():
                 acted = "off"
         else:
             off_since = None  # can't tell, so leave the display alone
-        now = display_is_on()
-        if now is not None and now != display:
-            # Turning the effects on under the screensaver hides the lock screen, so the desktop looks frozen
-            if now or not screensaver_on():
-                set_effects(now)
-                if not now and screensaver_on():
-                    set_effects(True)  # the screen was locked at that very moment, so undo it and try again later
-                else:
-                    display = now
         time.sleep(CHECK_EVERY)
 
 
