@@ -165,6 +165,8 @@ It starts at login, and needs `xrandr`, `wmctrl` and Python 3. To see what it's 
 journalctl --user -t tv-display
 ```
 
+- If the TV drops off the network, its display still comes on when the TV does, but doesn't go off with it. Check the
+  TV's Wi-Fi if that happens.
 - It can't tell which input the TV is on, so the display is on whenever the TV is.
 - Xfce's pop-up for new displays can save 1080p again, so the installer turns that off.
 - It turns the desktop effects off for good, as [they make the picture glitch](#desktop-effects-make-the-picture-glitch).

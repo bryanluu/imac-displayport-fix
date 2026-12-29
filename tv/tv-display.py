@@ -6,9 +6,12 @@ It only acts when the TV's state changes, so a display you switch by hand stays 
 While the display is on, it also keeps it at 1280x720, as 1080p flickers. It never changes the saved
 display settings.
 
+If the TV can't be reached, for example because it lost its Wi-Fi, the HDMI signal still shows when it turns on.
+The display then stays on until the TV can be reached again, as nothing shows when it turns off.
+
 Usage: tv-display.py [--mac ADDRESS] [--fake FILE]
   --mac ADDRESS: the TV's Wi-Fi address. Otherwise it's read from ~/.config/tv-display
-  --fake FILE: for testing, read the TV's state (on, off or unknown) from FILE
+  --fake FILE: for testing, read the TV's state (on, off, silent or unknown) from FILE
 """
 import argparse, atexit, fcntl, http.client, json, os, re, signal, socket, subprocess, sys, threading, time, urllib.request
 
@@ -17,7 +20,8 @@ OFF_AFTER = 30     # seconds the TV has to be off for
 CHECK_EVERY = 5
 SEARCH_EVERY = 60  # look for the TV on the whole network this often, or when HDMI changes
 
-hdmi_changed = threading.Event()
+hdmi_changed = threading.Event()  # look for the TV again
+tv_woke = threading.Event()       # the HDMI signal only changes when the TV turns on
 
 
 def say(*words):
@@ -39,6 +43,7 @@ def watch_hdmi():
         if " change " in line:
             say("HDMI signal changed")
             hdmi_changed.set()
+            tv_woke.set()
 
 
 class TV:
@@ -83,7 +88,7 @@ class TV:
             # Only believe the TV is gone if the rest of the network is there
             m = re.search(r"default via (\S+)", run("ip", "-4", "route").stdout)
             up = m and run("ping", "-c3", "-i0.3", "-W2", m[1]).returncode == 0
-            state = "off" if up else "unknown"
+            state = "silent" if up else "unknown"
         return state
 
 
@@ -156,6 +161,7 @@ def main():
     threading.Thread(target=watch_hdmi, daemon=True).start()
     threading.Thread(target=look_after_mode, daemon=True).start()
     acted = last = off_since = None
+    by_hdmi = False  # the display was turned on by the HDMI signal, and the TV hasn't answered since
     no_desktop = 0
     while True:
         no_desktop = no_desktop + 1 if run("xrandr", "--current").returncode else 0
@@ -169,12 +175,17 @@ def main():
         if state != last:
             say("TV:", state)
             last = state
+        if state in ("silent", "unknown") and tv_woke.is_set():
+            say("the TV turned on, but isn't answering on the network")
+            switch(True)
+            acted, by_hdmi = "on", True
+        tv_woke.clear()
         if state == "on":
-            off_since = None
+            off_since, by_hdmi = None, False
             if acted != "on":
                 switch(True)
                 acted = "on"
-        elif state == "off":
+        elif state == "off" or state == "silent" and not by_hdmi:
             off_since = off_since or time.monotonic()
             if acted != "off" and time.monotonic() - off_since >= OFF_AFTER:
                 switch(False)
