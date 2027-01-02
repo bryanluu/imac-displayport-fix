@@ -14,16 +14,18 @@ This repo has a small nouveau patch that brings `DP-1` back.
 | Built-in display still works | Yes |
 | Output can be switched on (1080p) | Yes, when forced, with no kernel errors |
 | Picture on an external display | **Yes**, on a TV through a passive HDMI adapter |
-| Stable at 1280x720, 60 Hz | Mostly, with a brief glitch now and then |
-| Stable at 1920x1080, 60 Hz | No, the picture flickers |
+| Stable at 1280x720, 60 Hz | Yes, with Xfce's desktop effects off ([why](#desktop-effects-make-the-picture-glitch)) |
+| Stable at 1920x1080, 60 Hz | No, the picture flickers, even with the effects off |
+| Stable at 1920x1080, 30 Hz | Probably: no glitches in 20 seconds, but not tested with the iMac busy |
 | Sound over HDMI | No, see below |
 
 The adapter that works is a UGREEN Mini DisplayPort to HDMI one, model MD112. It's passive: the TV's
 EDID is read over plain I2C, nothing answers on the AUX channel, and nouveau drives the port's TMDS
 output. An older, unbranded adapter never passed on the TV's hotplug signal, and gave no picture.
 
-1080p sends data twice as fast as 720p (148.5 against 74.25 MHz). Whether the GPU, the adapter or the
-cable is the limit is untested, as is 1080p at 30 Hz.
+At 60 Hz, 1080p sends data twice as fast as 720p (148.5 against 74.25 MHz). In 20 seconds it glitched about
+10 times with Xfce's desktop effects off, and 45 with them on (and a page loading). Whether the GPU, the
+adapter or the cable is the limit is untested. At 30 Hz it's no faster than 720p, but movement is choppier.
 
 The iMac has no HDMI sound device: when all four codec addresses are asked directly, only its Realtek
 chip answers.
@@ -128,11 +130,30 @@ All are specific to this iMac.
 Connect and disconnect adapters with the iMac shut down. Ours cut out once while an adapter was
 being plugged in.
 
+## Desktop effects make the picture glitch
+
+With Xfce's desktop effects (compositing) on, part of the TV's picture lost a colour for about a frame, up to twice a
+second while a heavy web page loaded. The iMac's own screen was fine.
+
+| Loading the same page, 20 seconds each | Glitches seen on video |
+|---|---|
+| Effects on | about 25, then 6 |
+| Effects off | 0, then 0 |
+
+The camera wasn't on the TV for all of each part. A slower 720p mode didn't help, and neither the processor's sleep
+and speed changes nor Brave's graphics acceleration was the cause. It may be how nouveau switches between finished
+pictures, but that isn't proven. To turn the effects off by hand:
+
+```bash
+xfconf-query -c xfwm4 -p /general/use_compositing -s false
+```
+
 ## Turn the display on and off with the TV
 
 A TV can look connected over HDMI even when it's off, so the desktop stays extended onto it. For a Samsung
 smart TV on the same network, `tv/tv-display.py` asks the TV itself, and turns the display on and off with it.
-It also keeps the display at 1280x720. Tested with one TV, a QA55Q60B from 2022.
+It also keeps the display at 1280x720, which Xfce doesn't do by itself. Tested with one
+TV, a QA55Q60B from 2022.
 
 ```
 tv/install.sh AA:BB:CC:DD:EE:FF    # the TV's Wi-Fi address
@@ -144,8 +165,12 @@ It starts at login, and needs `xrandr`, `wmctrl` and Python 3. To see what it's 
 journalctl --user -t tv-display
 ```
 
+- If the TV drops off the network, its display still comes on when the TV does, but doesn't go off with it. Check the
+  TV's Wi-Fi if that happens.
 - It can't tell which input the TV is on, so the display is on whenever the TV is.
 - Xfce's pop-up for new displays can save 1080p again, so the installer turns that off.
+- It turns the desktop effects off for good, as [they make the picture glitch](#desktop-effects-make-the-picture-glitch).
+  Turning them back on whenever the TV was off wasn't worth it: under the screensaver, it hid the lock screen.
 - To undo: `tv/install.sh --undo`
 
 ## Licence
