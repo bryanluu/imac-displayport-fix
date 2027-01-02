@@ -3,6 +3,8 @@
 
 The TV looks connected over HDMI even when it's off, so this asks the TV itself, over the home network.
 It only acts when the TV's state changes, so a display you switch by hand stays that way until then.
+Jump Desktop changes the main screen's size, and puts all the displays back as they were when it disconnects.
+So this also acts when that size changes.
 While the display is on, it also keeps it at 1280x720, as 1080p flickers. It never changes the saved
 display settings.
 
@@ -18,6 +20,7 @@ import argparse, atexit, fcntl, http.client, json, os, re, signal, socket, subpr
 OUTPUT, MAIN, MODE, RATE = "DP-1", "LVDS-1", "1280x720", "60"
 OFF_AFTER = 30     # seconds the TV has to be off for
 CHECK_EVERY = 5
+LOOK_AGAIN = 3     # how many checks to keep an eye on the display for, after the main screen changes
 SEARCH_EVERY = 60  # look for the TV on the whole network this often, or when HDMI changes
 
 hdmi_changed = threading.Event()  # look for the TV again
@@ -99,6 +102,12 @@ def display_is_on():
     return None if r.returncode or not m else bool(m[2])
 
 
+def main_size():
+    """The size of the iMac's own screen, or None if it can't tell"""
+    m = re.search(rf"^{MAIN} connected(?: primary)? (\d+x\d+)\+", run("xrandr", "--current").stdout, re.M)
+    return m and m[1]
+
+
 def fix_mode():
     """Xfce can bring the display back at 1080p, which flickers, so go back to the mode that works"""
     m = re.search(rf"^{OUTPUT} connected(?: primary)? (\d+x\d+)\+", run("xrandr", "--current").stdout, re.M)
@@ -163,6 +172,7 @@ def main():
     acted = last = off_since = None
     by_hdmi = False  # the display was turned on by the HDMI signal, and the TV hasn't answered since
     no_desktop = 0
+    size, look_again = main_size(), 0
     while True:
         no_desktop = no_desktop + 1 if run("xrandr", "--current").returncode else 0
         if no_desktop == 3:
@@ -172,14 +182,25 @@ def main():
                 state = f.read().strip()
         else:
             state = tv.state()
+        woke = tv_woke.is_set()
+        tv_woke.clear()
+        if state == "on" and (woke or last == "off"):
+            acted = None  # it may have been off too briefly for us to act
         if state != last:
             say("TV:", state)
             last = state
-        if state in ("silent", "unknown") and tv_woke.is_set():
+        if state in ("silent", "unknown") and woke:
             say("the TV turned on, but isn't answering on the network")
             switch(True)
             acted, by_hdmi = "on", True
-        tv_woke.clear()
+        now = main_size()
+        if now and now != size:
+            say(f"the main screen changed from {size} to {now}")
+            size, look_again = now, LOOK_AGAIN
+        if look_again:
+            look_again -= 1
+            if acted and display_is_on() is (acted != "on"):
+                switch(acted == "on")
         if state == "on":
             off_since, by_hdmi = None, False
             if acted != "on":
