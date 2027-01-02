@@ -168,6 +168,8 @@ journalctl --user -t tv-display
 - If the TV drops off the network, its display still comes on when the TV does, but doesn't go off with it. Check the
   TV's Wi-Fi if that happens.
 - It can't tell which input the TV is on, so the display is on whenever the TV is.
+- Jump Desktop puts the displays back as they were when it disconnects, which can turn the TV's display off. The
+  script notices, as the main screen's size changes too, and corrects it.
 - Xfce's pop-up for new displays can save 1080p again, so the installer turns that off.
 - It turns the desktop effects off for good, as [they make the picture glitch](#desktop-effects-make-the-picture-glitch).
   Turning them back on whenever the TV was off wasn't worth it: under the screensaver, it hid the lock screen.
